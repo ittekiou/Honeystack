@@ -1,0 +1,41 @@
+name: Honeystack - delivery
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options:
+          - dry-run
+          - deliver
+        default: dry-run
+permissions:
+  contents: write
+concurrency:
+  group: honeystack-collection
+  cancel-in-progress: false
+jobs:
+  delivery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Collect and deliver
+        env:
+          LISTEN_TOKEN: ${{ secrets.LISTEN_TOKEN }}
+          HATENA_API_KEY: ${{ secrets.HATENA_API_KEY }}
+          MODE: ${{ inputs.mode }}
+        run: python3 scripts/delivery.py
+      - name: Save ledger
+        if: success() && inputs.mode == 'deliver'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ledger.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Save honey collection ledger"
+            git push origin main
+          fi
